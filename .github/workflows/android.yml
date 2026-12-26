@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
       - name: Setup Java
@@ -29,15 +29,38 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Extract Android project
+      - name: Accept Android SDK Licenses
+        run: yes | sdkmanager --licenses
+
+      - name: Extract Android Project
         run: |
+          mkdir -p project
           unzip -o NK_EXPENSE_MANAGER_Android_Studio_Project.zip -d project
 
-      - name: Build APK
-        run: gradle -p project assembleDebug
+      - name: Locate Android Project
+        id: locate
+        run: |
+          SETTINGS=$(find project -name settings.gradle.kts -print -quit)
+          if [ -z "$SETTINGS" ]; then
+            echo "settings.gradle.kts not found"
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Android project: $PROJECT_DIR"
+
+      - name: Build Debug APK
+        run: |
+          gradle -p "${{ steps.locate.outputs.project_dir }}" assembleDebug
+
+      - name: Prepare APK
+        run: |
+          mkdir -p dist
+          find "${{ steps.locate.outputs.project_dir }}" -path "*/build/outputs/apk/debug/*.apk" -exec cp {} dist/ \;
+          test -n "$(find dist -name '*.apk' -print -quit)"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: NK-EXPENSE-MANAGER-APK
-          path: project/app/build/outputs/apk/debug/*.apk
+          path: dist/*.apk
